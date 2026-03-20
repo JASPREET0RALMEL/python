@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Trading Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        
+        .price-up { color: #10b981; transition: color 0.3s; }
+        .price-down { color: #ef4444; transition: color 0.3s; }
+        .price-flash-up { animation: flashGreen 1s; }
+        .price-flash-down { animation: flashRed 1s; }
+        
+        @keyframes flashGreen { 0% { background-color: rgba(16, 185, 129, 0.4); } 100% { background-color: transparent; } }
+        @keyframes flashRed { 0% { background-color: rgba(239, 68, 68, 0.4); } 100% { background-color: transparent; } }
+
+        /* Toast Notification System */
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; }
+        .toast { padding: 12px 20px; border-radius: 8px; color: white; font-weight: bold; opacity: 0; transform: translateX(100%); transition: all 0.3s ease-in-out; }
+        .toast.show { opacity: 1; transform: translateX(0); }
+        .toast.success { background-color: #10b981; }
+        .toast.error { background-color: #ef4444; }
+        .toast.info { background-color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white font-sans min-h-screen">
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container"></div>
+
+    <!-- Navigation -->
+    <nav class="bg-gray-800 border-b border-gray-700 hidden" id="main-nav">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <span class="font-bold text-xl text-blue-500"><i class="fas fa-chart-line mr-2"></i>TradeSim</span>
+                    <div class="ml-10 flex items-baseline space-x-4">
+                        <a href="#" onclick="showView('dashboard')" class="hover:bg-gray-700 px-3 py-2 rounded-md text-sm font-medium">Dashboard</a>
+                        <a href="#" onclick="showView('portfolio')" class="hover:bg-gray-700 px-3 py-2 rounded-md text-sm font-medium">Portfolio</a>
+                        <a href="#" onclick="showView('trade')" class="hover:bg-gray-700 px-3 py-2 rounded-md text-sm font-medium">Trade</a>
+                    </div>
+                </div>
+                <div>
+                    <span class="mr-4 text-sm text-gray-300" id="user-greeting"></span>
+                    <button onclick="logout()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm font-bold">Logout</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- VIEW: Auth (Login/Register) -->
+    <div id="auth-view" class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-md w-full space-y-8 bg-gray-800 p-8 rounded-xl shadow-2xl">
+            <div>
+                <h2 class="mt-6 text-center text-3xl font-extrabold text-white" id="auth-title">Sign in to your account</h2>
+            </div>
+            
+            <!-- Login Form -->
+            <form id="login-form" class="mt-8 space-y-6" onsubmit="event.preventDefault(); login();">
+                <div class="rounded-md shadow-sm -space-y-px">
+                    <div>
+                        <input id="login-email" type="email" required class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-700 placeholder-gray-500 text-white bg-gray-900 rounded-t-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm" placeholder="Email address">
+                    </div>
+                    <div>
+                        <input id="login-password" type="password" required class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-700 placeholder-gray-500 text-white bg-gray-900 rounded-b-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm" placeholder="Password">
+                    </div>
+                </div>
+                <div>
+                    <button type="submit" class="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        Sign in
+                    </button>
+                </div>
+                <p class="text-center text-sm text-gray-400">
+                    Don't have an account? <a href="#" onclick="toggleAuthMode()" class="font-medium text-blue-500 hover:text-blue-400">Register here</a>
+                </p>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register-form" class="mt-8 space-y-6 hidden" onsubmit="event.preventDefault(); register();">
+                <div class="rounded-md shadow-sm -space-y-px">
+                    <div>
+                        <input id="reg-name" type="text" required class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-700 placeholder-gray-500 text-white bg-gray-900 rounded-t-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm" placeholder="Full Name">
+                    </div>
+                    <div>
+                        <input id="reg-email" type="email" required class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-700 placeholder-gray-500 text-white bg-gray-900 focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm" placeholder="Email address">
+                    </div>
+                    <div>
+                        <input id="reg-password" type="password" required class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-700 placeholder-gray-500 text-white bg-gray-900 rounded-b-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm" placeholder="Password (min 6 chars)">
+                    </div>
+                </div>
+                <div>
+                    <button type="submit" class="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+                        Register
+                    </button>
+                </div>
+                <p class="text-center text-sm text-gray-400">
+                    Already have an account? <a href="#" onclick="toggleAuthMode()" class="font-medium text-blue-500 hover:text-blue-400">Login here</a>
+                </p>
+            </form>
+        </div>
+    </div>
+
+    <!-- VIEW: Dashboard -->
+    <div id="dashboard-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <h1 class="text-3xl font-bold mb-6">Trading Dashboard</h1>
+        
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <h3 class="text-gray-400 text-sm font-medium">Available Cash</h3>
+                <p class="text-3xl font-bold text-white mt-2" id="dash-balance">₹0.00</p>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <h3 class="text-gray-400 text-sm font-medium">Total Portfolio Value</h3>
+                <p class="text-3xl font-bold text-white mt-2" id="dash-portfolio-value">₹0.00</p>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <h3 class="text-gray-400 text-sm font-medium">Total Profit / Loss</h3>
+                <p class="text-3xl font-bold mt-2" id="dash-pl">₹0.00</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Market Table -->
+            <div class="lg:col-span-1 bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <h2 class="text-xl font-bold mb-4 border-b border-gray-700 pb-2">Live Market</h2>
+                <div class="overflow-y-auto max-h-96">
+                    <table class="w-full text-left">
+                        <thead class="sticky top-0 bg-gray-800">
+                            <tr>
+                                <th class="py-2 text-gray-400">Stock</th>
+                                <th class="py-2 text-gray-400 text-right">Price (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="market-data" class="divide-y divide-gray-700">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div class="lg:col-span-2 bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                    <h2 class="text-xl font-bold" id="chart-title">Select a stock to view chart</h2>
+                </div>
+                <div class="relative h-80 w-full">
+                    <canvas id="stockChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VIEW: Trade -->
+    <div id="trade-view" class="hidden max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <h1 class="text-3xl font-bold mb-6">Trade Stocks</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Trade Form -->
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <form id="trade-form" onsubmit="event.preventDefault();" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Stock Symbol</label>
+                        <select id="trade-symbol" onchange="updateTradeEstimate()" class="w-full bg-gray-900 border border-gray-700 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <!-- Populated by JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Quantity</label>
+                        <input type="number" id="trade-qty" min="1" value="1" oninput="updateTradeEstimate()" class="w-full bg-gray-900 border border-gray-700 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <div class="bg-gray-900 p-4 rounded-md mt-4 border border-gray-700">
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-gray-400">Current Price:</span>
+                            <span id="trade-current-price" class="font-bold">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-gray-400">Available Balance:</span>
+                            <span id="trade-available-balance" class="font-bold">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-lg mt-4 border-t border-gray-700 pt-2">
+                            <span class="text-gray-300">Estimated Total:</span>
+                            <span id="trade-total-cost" class="font-bold text-white">₹0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-4 mt-6">
+                        <button type="button" onclick="executeTrade('BUY')" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-md transition-colors">
+                            Buy Stock
+                        </button>
+                        <button type="button" onclick="executeTrade('SELL')" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-md transition-colors">
+                            Sell Stock
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Quick Holdings Info -->
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg border border-gray-700">
+                <h2 class="text-xl font-bold mb-4 border-b border-gray-700 pb-2">Your Current Holding</h2>
+                <div id="trade-holding-info" class="text-center py-8">
+                    <i class="fas fa-box-open text-4xl text-gray-600 mb-4"></i>
+                    <p class="text-gray-400">Select a stock to see your holdings.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VIEW: Portfolio -->
+    <div id="portfolio-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <h1 class="text-3xl font-bold mb-6">My Portfolio</h1>
+        
+        <div class="bg-gray-800 rounded-lg shadow-lg border border-gray-700 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left whitespace-nowrap">
+                    <thead class="bg-gray-900 border-b border-gray-700">
+                        <tr>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Stock Symbol</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Quantity</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Avg Buy Price</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Current Price</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Total Value</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Profit / Loss</th>
+                            <th class="px-6 py-4 text-gray-400 font-medium">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="portfolio-data" class="divide-y divide-gray-700">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="portfolio-empty" class="hidden text-center py-12">
+                <i class="fas fa-folder-open text-5xl text-gray-600 mb-4"></i>
+                <h3 class="text-xl text-gray-400">Your portfolio is empty.</h3>
+                <p class="text-gray-500 mt-2">Go to the Trade tab to buy some stocks!</p>
+                <button onclick="showView('trade')" class="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md">Start Trading</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // ==========================================
+        // UTILS & UI HELPERS
+        // ==========================================
+        function showNotification(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        const formatCurrency = (amount) => {
+            return '₹' + parseFloat(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        };
+
+        // ==========================================
+        // --- api.js ---
+        // Real-world stock APIs require backend proxies.
+        // This is a highly realistic Mock API using random walks 
+        // to simulate live market data for the frontend simulator.
+        // ==========================================
+        const stocks = [
+            "AAPL", "MSFT", "GOOGL", "TSLA", "AMZN", 
+            "RELIANCE.BSE", "TCS.BSE", "META", "NVDA", 
+            "INTC", "AMD", "NFLX"
+        ];
+
+        // Initial realistic seed prices
+        const marketData = {
+            "AAPL": { price: 173.50, history: [] },
+            "MSFT": { price: 410.20, history: [] },
+            "GOOGL": { price: 145.30, history: [] },
+            "TSLA": { price: 202.10, history: [] },
+            "AMZN": { price: 178.40, history: [] },
+            "RELIANCE.BSE": { price: 2950.00, history: [] },
+            "TCS.BSE": { price: 4120.00, history: [] },
+            "META": { price: 505.60, history: [] },
+            "NVDA": { price: 880.90, history: [] },
+            "INTC": { price: 42.50, history: [] },
+            "AMD": { price: 165.20, history: [] },
+            "NFLX": { price: 615.30, history: [] }
+        };
+
+        // Generate 50 points of historical data for charts
+        for(let sym of stocks) {
+            let p = marketData[sym].price;
+            for(let i=0; i<50; i++) {
+                p = p + (p * 0.01 * (Math.random() - 0.5));
+                marketData[sym].history.push(p);
+            }
+        }
+
+        /* // ---------------------------------------------------------
+        // HOW TO CONNECT TO YOUR FLASK BACKEND (STEP 4 & 6)
+        // Once your backend is ready, replace the function below with this:
+        // ---------------------------------------------------------
+        async function getStockPrice(symbol) {
+            try {
+                const response = await fetch(`http://localhost:5000/api/stock/${symbol}`);
+                const data = await response.json();
+                return data.price;
+            } catch (error) {
+                console.error("API Error", error);
+                return null;
+            }
+        }
+        */
+
+        // Realistic Mock Implementation
+        async function getStockPrice(symbol) {
+            // Simulate network delay (100-300ms)
+            await new Promise(r => setTimeout(r, 100 + Math.random() * 200));
+            
+            // Simulate Geometric Brownian Motion (price volatility)
+            const volatility = 0.005; // 0.5% max swing per tick
+            const currentPrice = marketData[symbol].price;
+            const change = currentPrice * volatility * (Math.random() - 0.5);
+            
+            const newPrice = currentPrice + change;
+            marketData[symbol].price = newPrice;
+            
+            // Keep history array at 50 items for the chart
+            marketData[symbol].history.push(newPrice);
+            if(marketData[symbol].history.length > 50) {
+                marketData[symbol].history.shift();
+            }
+
+            return Number(newPrice.toFixed(2));
+        }
+
+
+        // ==========================================
+        // --- auth.js ---
+        // Handles User Session & LocalStorage state
+        // ==========================================
+        const INITIAL_BALANCE = 100000; // Starting virtual money (₹1 Lakh)
+
+        function isValidEmail(email) {
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            return emailPattern.test(email);
+        }
+
+        function toggleAuthMode() {
+            const loginForm = document.getElementById('login-form');
+        }
+        
